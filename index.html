@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Sadhana Analytics Pro V3 (Smooth Graph)</title>
+
+    <!-- Optional: enable PDF export (CDN). If you want fully-offline, download these JS files and reference locally. -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #1a2a6c;
+            --secondary: #4CAF50;
+            --accent: #FF6B6B;
+            --bg: #f0f2f5;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: var(--bg);
+            margin: 0;
+            padding: 15px;
+        }
+
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 20px;
+        }
+
+        @media (max-width: 1050px) {
+            .app-container { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+
+        .canvas-container {
+            position: relative;
+            background: #fff;
+            border-radius: 8px;
+            border: 2px solid #ddd;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 500px;
+            display: block;
+            cursor: grab;
+            background: white;
+        }
+        canvas:active { cursor: grabbing; }
+
+        .canvas-container.fullscreen {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 9999;
+            border-radius: 0;
+            margin: 0;
+        }
+        .canvas-container.fullscreen canvas { height: 100vh; }
+
+        .graph-controls {
+            display: flex;
+            gap: 8px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-top: 1px solid #ddd;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .graph-controls button {
+            padding: 8px 12px;
+            border: 1px solid #ccc;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .graph-controls button:hover {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .controls h3 {
+            margin: 0 0 15px 0;
+            font-size: 1.1rem;
+            border-bottom: 2px solid var(--primary);
+            padding-bottom: 5px;
+        }
+
+        .stage-row {
+            display: grid;
+            grid-template-columns: 25px 85px 50px 1fr;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 8px;
+            background: #fafafa;
+            padding: 5px;
+            border-radius: 5px;
+        }
+
+        input, select {
+            padding: 6px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            width: 100%;
+        }
+
+        .btn {
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            color: white;
+            margin-top: 10px;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        .btn-start { background: var(--primary); }
+        .btn-success { background: var(--secondary); }
+        .btn-danger { background: #c0392b; }
+        .btn-warning { background: #e67e22; }
+
+        .btn-wa {
+            background: #25D366;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .stat-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .stat-box {
+            flex: 1;
+            min-width: 100px;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            border-top: 4px solid var(--primary);
+        }
+
+        .score-num {
+            font-size: 1.4rem;
+            font-weight: bold;
+            display: block;
+        }
+
+        .analysis-section {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid var(--secondary);
+        }
+
+        .analysis-section h4 {
+            margin: 0 0 10px 0;
+            color: var(--primary);
+            font-size: 1rem;
+        }
+
+        .analysis-section p {
+            margin: 8px 0;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .quality-indicator {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            margin: 5px 5px 5px 0;
+        }
+
+        .quality-excellent { background: #d4edda; color: #155724; }
+        .quality-good { background: #d1ecf1; color: #0c5460; }
+        .quality-fair { background: #fff3cd; color: #856404; }
+        .quality-poor { background: #f8d7da; color: #721c24; }
+
+        .export-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .export-grid button { margin: 0; }
+
+        .session-info {
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 10px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .guidance-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+
+        .guidance-box h4 {
+            margin: 0 0 10px 0;
+            font-size: 1.1rem;
+        }
+
+        .guidance-box ul {
+            margin: 10px 0 0 0;
+            padding-left: 20px;
+        }
+
+        .guidance-box li {
+            margin: 5px 0;
+            font-size: 0.9rem;
+        }
+
+        .run-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .small-note {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2 style="margin: 0 0 15px 0; text-align: center;">🧘 Clinical Sadhana Analytics Pro V3 (Smooth)</h2>
+
+    <div class="app-container">
+        <div>
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; margin-bottom:10px; flex-wrap: wrap; gap: 10px;">
+                    <span id="phaseIndicator" style="font-weight:bold; color:var(--primary); font-size:1.2rem;">Ready to Begin</span>
+                    <div style="display: flex; gap: 10px;">
+                        <label style="font-size:0.8rem;"><input type="checkbox" id="voiceToggle" checked> Voice</label>
+                        <label style="font-size:0.8rem;"><input type="checkbox" id="autoAnalyze" checked> Auto-Analyze</label>
+                    </div>
+                </div>
+
+                <div class="canvas-container" id="canvasContainer">
+                    <canvas id="mainCanvas"></canvas>
+                    <div class="graph-controls">
+                        <button onclick="zoomIn()">🔍 Zoom In</button>
+                        <button onclick="zoomOut()">🔍 Zoom Out</button>
+                        <button onclick="resetZoom()">↺ Reset</button>
+                        <button onclick="toggleFullscreen()">⛶ Full</button>
+                        <button onclick="saveGraphFull()">💾 Save Full (PNG)</button>
+                        <span style="margin-left: auto; padding: 8px; font-size: 0.85rem;">
+                            Zoom: <span id="zoomLevel">100%</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="run-row">
+                    <button class="btn btn-warning" id="btnPause" onclick="togglePause()">⏸ Pause</button>
+                    <button class="btn btn-danger" id="btnStop" onclick="stopSession()">⛔ Stop</button>
+                    <button class="btn btn-start" onclick="resetPractice()">🔄 Restart</button>
+                </div>
+
+                <div class="stat-bar">
+                    <div class="stat-box">
+                        <span class="score-num" id="scoreDisplay">0</span>
+                        <small>Score</small>
+                    </div>
+                    <div class="stat-box">
+                        <span class="score-num" id="cycleDisplay">0</span>
+                        <small>Cycles</small>
+                    </div>
+                    <div class="stat-box">
+                        <span class="score-num" id="volDisplay">50%</span>
+                        <small>Volume</small>
+                    </div>
+                    <div class="stat-box">
+                        <span class="score-num" id="durationDisplay">0:00</span>
+                        <small>Time</small>
+                    </div>
+                </div>
+
+                <div class="session-info">
+                    <strong>Session:</strong> <span id="sessionId">--</span> |
+                    <strong>Started:</strong> <span id="sessionStart">--</span> |
+                    <strong>Ended:</strong> <span id="sessionEnd">--</span> |
+                    <strong>Status:</strong> <span id="sessionStatus">Running</span>
+                </div>
+
+                <div class="small-note">
+                    Smooth line is shown in real-time and also in the downloaded graph (full session).
+                    Visible window is minimum 5 minutes.
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>📊 Clinical & Traditional Analysis</h3>
+
+                <div class="analysis-section">
+                    <h4>🏥 Clinical Comments</h4>
+                    <div id="clinicalComments">
+                        <p style="color: #999;">Start practicing to see analysis...</p>
+                    </div>
+                </div>
+
+                <div class="analysis-section">
+                    <h4>🕉️ Traditional Insights</h4>
+                    <div id="traditionalComments">
+                        <p style="color: #999;">Wisdom appears during practice...</p>
+                    </div>
+                </div>
+
+                <div class="guidance-box">
+                    <h4>🎯 Improvement Guidance</h4>
+                    <div id="guidanceContent">
+                        <p>Begin practice for personalized tips...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="card controls">
+                <h3>⚙️ 8-Stage Protocol</h3>
+                <div id="inputGrid"></div>
+                <p style="font-size: 0.75rem; color: #666; margin-top: 15px;">
+                    IRV = Top | TV = Middle | ERV = Lower | RV = Residual<br>
+                    Set duration to 0 to skip stage
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>📤 Export & Share</h3>
+
+                <div class="export-grid">
+                    <button class="btn btn-success" onclick="exportPDFReport()">📄 PDF (Report + Full Graph)</button>
+                    <button class="btn btn-success" onclick="exportSimple('html')">📝 HTML</button>
+                    <button class="btn btn-success" onclick="exportSimple('json')">📊 JSON</button>
+                </div>
+
+                <a href="#" class="btn btn-wa" onclick="shareToWhatsApp(); return false;">
+                    📱 WhatsApp
+                </a>
+
+                <div class="small-note">
+                    PDF export uses CDN libraries (html2canvas + jsPDF). If offline, please bundle them locally.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================
+           SETTINGS
+        ========================= */
+        const MIN_VISIBLE_SECONDS = 5 * 60;   // show at least 5 minutes
+        const SAMPLE_FPS = 30;                // sampling rate for smooth line
+        const MIN_VISIBLE_POINTS = MIN_VISIBLE_SECONDS * SAMPLE_FPS;
+        const HARD_MAX_POINTS = 216000;       // safety cap (~2 hours @30fps)
+
+        /* =========================
+           INIT
+        ========================= */
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const voiceToggle = document.getElementById('voiceToggle');
+        const autoAnalyze = document.getElementById('autoAnalyze');
+
+        const phaseColors = [
+            '#27ae60', '#f1c40f', '#2980b9', '#e67e22',
+            '#9b59b6', '#1abc9c', '#e74c3c', '#34495e'
+        ];
+
+        let stages = [
+            { id: 'a', dur: 4, type: 'inhale', label: 'Inhale 1' },
+            { id: 'b', dur: 4, type: 'hold',   label: 'Hold In' },
+            { id: 'c', dur: 2, type: 'inhale', label: 'Inhale 2' },
+            { id: 'd', dur: 4, type: 'hold',   label: 'Deep Hold' },
+            { id: 'e', dur: 6, type: 'exhale', label: 'Exhale 1' },
+            { id: 'f', dur: 2, type: 'hold',   label: 'Pause' },
+            { id: 'g', dur: 4, type: 'exhale', label: 'Exhale 2' },
+            { id: 'h', dur: 4, type: 'hold',   label: 'Hold Out' }
+        ];
+
+        // Session state
+        let startTime = Date.now();
+        let sessionStartTime = new Date();
+        let sessionEndTime = null;
+        let sessionId = newSessionId();
+
+        let fullHistory = []; // { t, yNorm, color, stageIndex, volume }
+        let totalCycles = 0;
+        let lastPhaseIndex = -1;
+
+        let zoomScale = 1.0;
+        let panOffset = 0;
+
+        let sessionMetrics = { maxLungVolume: 0, breathQuality: [] };
+        let lastSampleAt = 0;
+
+        let isPaused = false;
+        let isStopped = false;
+        let pauseStartedAt = null;
+        let pausedTotalMs = 0;
+
+        document.getElementById('sessionStart').innerText = sessionStartTime.toLocaleTimeString();
+        document.getElementById('sessionId').innerText = sessionId;
+        document.getElementById('sessionEnd').innerText = '--';
+        document.getElementById('sessionStatus').innerText = 'Running';
+
+        /* =========================
+           VOICE
+        ========================= */
+        function speak(text) {
+            if (!voiceToggle.checked) return;
+            try {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.rate = 1.0;
+                window.speechSynthesis.speak(u);
+            } catch(e) {}
+        }
+
+        /* =========================
+           ZOOM / FULLSCREEN
+        ========================= */
+        function updateZoomLabel(){
+            document.getElementById('zoomLevel').innerText = Math.round(zoomScale * 100) + '%';
+        }
+        function zoomIn(){ zoomScale = Math.min(zoomScale + 0.25, 3.0); updateZoomLabel(); }
+        function zoomOut(){ zoomScale = Math.max(zoomScale - 0.25, 0.5); updateZoomLabel(); }
+        function resetZoom(){ zoomScale = 1.0; panOffset = 0; updateZoomLabel(); }
+        function toggleFullscreen(){ document.getElementById('canvasContainer').classList.toggle('fullscreen'); }
+
+        /* =========================
+           HELPERS
+        ========================= */
+        function newSessionId(){ return 'SS-' + Date.now().toString(36).toUpperCase(); }
+        function endSessionStamp(){
+            if (!sessionEndTime){
+                sessionEndTime = new Date();
+                document.getElementById('sessionEnd').innerText = sessionEndTime.toLocaleTimeString();
+            }
+        }
+        function getEffectiveNowMs(){
+            if (isStopped) return (sessionEndTime ? sessionEndTime.getTime() : Date.now());
+            if (isPaused && pauseStartedAt) return pauseStartedAt.getTime();
+            return Date.now();
+        }
+        function getSessionDurationSeconds(){
+            const nowMs = getEffectiveNowMs();
+            const raw = nowMs - startTime - pausedTotalMs;
+            return Math.max(0, Math.floor(raw / 1000));
+        }
+
+        /* =========================
+           BACKGROUND
+        ========================= */
+        function drawBackground(targetCtx, w, h) {
+            const zones = [
+                { name: 'IRV', h: 0.35, color: '#e8f8f5' },
+                { name: 'TV',  h: 0.20, color: '#fef9e7' },
+                { name: 'ERV', h: 0.30, color: '#ebf5fb' },
+                { name: 'RV',  h: 0.15, color: '#f2d7d5' }
+            ];
+            let y = 0;
+            zones.forEach(z => {
+                targetCtx.fillStyle = z.color;
+                targetCtx.fillRect(0, y, w, z.h * h);
+                targetCtx.fillStyle = 'rgba(0,0,0,0.2)';
+                targetCtx.font = 'bold 12px Arial';
+                targetCtx.fillText(z.name, w - 40, y + 20);
+                y += z.h * h;
+            });
+
+            targetCtx.strokeStyle = 'rgba(0,0,0,0.05)';
+            targetCtx.lineWidth = 1;
+            for (let i = 0; i <= 10; i++) {
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, (h / 10) * i);
+                targetCtx.lineTo(w, (h / 10) * i);
+                targetCtx.stroke();
+            }
+        }
+
+        /* =========================
+           SMOOTH LINE (LIVE + EXPORT)
+           Quadratic midpoint smoothing (matches your sample style)
+        ========================= */
+        function drawSmoothColoredLine(targetCtx, points, xFn, yFn, widthPx = 3.5) {
+            if (!points || points.length < 2) return;
+
+            targetCtx.lineWidth = widthPx;
+            targetCtx.lineCap = 'round';
+            targetCtx.lineJoin = 'round';
+
+            if (points.length === 2) {
+                targetCtx.strokeStyle = points[1].color;
+                targetCtx.beginPath();
+                targetCtx.moveTo(xFn(0), yFn(0));
+                targetCtx.lineTo(xFn(1), yFn(1));
+                targetCtx.stroke();
+                return;
+            }
+
+            for (let i = 1; i < points.length - 1; i++) {
+                const p1 = points[i];
+
+                const x0 = xFn(i - 1), y0 = yFn(i - 1);
+                const x1 = xFn(i),     y1 = yFn(i);
+                const x2 = xFn(i + 1), y2 = yFn(i + 1);
+
+                const mx1 = (x0 + x1) / 2, my1 = (y0 + y1) / 2;
+                const mx2 = (x1 + x2) / 2, my2 = (y1 + y2) / 2;
+
+                targetCtx.strokeStyle = p1.color;
+                targetCtx.beginPath();
+                targetCtx.moveTo(mx1, my1);
+                targetCtx.quadraticCurveTo(x1, y1, mx2, my2);
+                targetCtx.stroke();
+            }
+        }
+
+        /* =========================
+           PAUSE / STOP / RESET
+        ========================= */
+        function togglePause(){
+            if (isStopped) return;
+            const btn = document.getElementById('btnPause');
+            if (!isPaused){
+                isPaused = true;
+                pauseStartedAt = new Date();
+                document.getElementById('sessionStatus').innerText = 'Paused';
+                btn.textContent = '▶ Resume';
+                speak('Paused.');
+            } else {
+                isPaused = false;
+                if (pauseStartedAt) pausedTotalMs += (Date.now() - pauseStartedAt.getTime());
+                pauseStartedAt = null;
+                document.getElementById('sessionStatus').innerText = 'Running';
+                btn.textContent = '⏸ Pause';
+                speak('Resumed.');
+            }
+        }
+
+        function stopSession(){
+            if (isStopped) return;
+
+            if (isPaused && pauseStartedAt){
+                pausedTotalMs += (Date.now() - pauseStartedAt.getTime());
+                isPaused = false; pauseStartedAt = null;
+                document.getElementById('btnPause').textContent = '⏸ Pause';
+            }
+            isStopped = true;
+            endSessionStamp();
+            document.getElementById('sessionStatus').innerText = 'Stopped';
+            updateAnalysis();
+            speak('Session stopped. Report ready.');
+        }
+
+        function resetPractice() {
+            if (fullHistory.length > 100 && !confirm('Reset current session?')) return;
+
+            startTime = Date.now();
+            sessionStartTime = new Date();
+            sessionEndTime = null;
+            sessionId = newSessionId();
+
+            fullHistory = [];
+            totalCycles = 0;
+            lastPhaseIndex = -1;
+            sessionMetrics = { maxLungVolume: 0, breathQuality: [] };
+            lastSampleAt = 0;
+
+            isPaused = false;
+            isStopped = false;
+            pauseStartedAt = null;
+            pausedTotalMs = 0;
+
+            document.getElementById('btnPause').textContent = '⏸ Pause';
+            document.getElementById('sessionStatus').innerText = 'Running';
+
+            document.getElementById('sessionStart').innerText = sessionStartTime.toLocaleTimeString();
+            document.getElementById('sessionEnd').innerText = '--';
+            document.getElementById('sessionId').innerText = sessionId;
+
+            document.getElementById('clinicalComments').innerHTML = '<p style="color: #999;">Start practicing to see analysis...</p>';
+            document.getElementById('traditionalComments').innerHTML = '<p style="color: #999;">Wisdom appears during practice...</p>';
+            document.getElementById('guidanceContent').innerHTML = '<p>Begin practice for personalized tips...</p>';
+
+            speak('Session reset. Ready to begin.');
+        }
+
+        /* =========================
+           SCORE / ANALYSIS
+        ========================= */
+        function calculateConsistency(){
+            const n = sessionMetrics.breathQuality.length;
+            if (n < 6) return 0.2;
+            if (n < 12) return 0.5;
+            return 0.8;
+        }
+        function calculateScore() {
+            let score = 0;
+            score += Math.min(totalCycles * 3, 40);
+            score += Math.min(sessionMetrics.maxLungVolume * 0.4, 30);
+            score += Math.min(calculateConsistency() * 30, 30);
+            return Math.min(Math.round(score), 100);
+        }
+
+        function updateAnalysis() {
+            const score = calculateScore();
+            const maxVol = sessionMetrics.maxLungVolume;
+
+            let clinical = '<div>';
+
+            if (score >= 80) clinical += '<span class="quality-indicator quality-excellent">Excellent</span>';
+            else if (score >= 60) clinical += '<span class="quality-indicator quality-good">Good</span>';
+            else if (score >= 40) clinical += '<span class="quality-indicator quality-fair">Fair</span>';
+            else clinical += '<span class="quality-indicator quality-poor">Needs Work</span>';
+
+            clinical += '<p><strong>Analysis:</strong></p><ul style="margin: 5px 0; padding-left: 20px;">';
+
+            if (maxVol >= 85) clinical += '<li>Excellent lung capacity at ' + maxVol + '%</li>';
+            else if (maxVol >= 70) clinical += '<li>Good ventilation at ' + maxVol + '%</li>';
+            else clinical += '<li>Focus on deeper breathing (' + maxVol + '%)</li>';
+
+            clinical += '<li>Cycles completed: ' + totalCycles + '</li>';
+            clinical += '<li>Score: ' + score + '/100</li>';
+            clinical += '</ul></div>';
+
+            document.getElementById('clinicalComments').innerHTML = clinical;
+
+            let traditional = '<p>';
+            if (totalCycles >= 15) traditional += '🕉️ Strong pranayama practice. Excellent focus.';
+            else if (totalCycles >= 8) traditional += '🕉️ Building prana energy through practice.';
+            else traditional += '🕉️ Beginning the journey. Every breath counts.';
+            traditional += '</p><p><em>"Breath is the bridge between body and mind."</em></p>';
+            document.getElementById('traditionalComments').innerHTML = traditional;
+
+            let guidance = '<ul>';
+            if (score < 60) guidance += '<li>Practice 10-15 minutes daily</li>';
+            if (maxVol < 75) guidance += '<li>Focus on deeper inhalations</li>';
+            guidance += '<li>Next goal: ' + Math.min(score + 10, 100) + ' score, ' + (totalCycles + 5) + ' cycles</li>';
+            guidance += '</ul>';
+            document.getElementById('guidanceContent').innerHTML = guidance;
+        }
+
+        /* =========================
+           UI INIT
+        ========================= */
+        function escapeHtml(str){
+            return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+        }
+        function initUI() {
+            const grid = document.getElementById('inputGrid');
+            grid.innerHTML = '';
+            stages.forEach((s, i) => {
+                grid.innerHTML += `
+                    <div class="stage-row">
+                        <span style="color:${phaseColors[i]}; font-weight:bold;">${s.id}</span>
+                        <input type="text" value="${escapeHtml(s.label)}" onchange="stages[${i}].label=this.value">
+                        <input type="number" value="${s.dur}" onchange="stages[${i}].dur=this.value" min="0" max="600">
+                        <select onchange="stages[${i}].type=this.value">
+                            <option value="inhale" ${s.type==='inhale'?'selected':''}>Inhale</option>
+                            <option value="hold" ${s.type==='hold'?'selected':''}>Hold</option>
+                            <option value="exhale" ${s.type==='exhale'?'selected':''}>Exhale</option>
+                        </select>
+                    </div>
+                `;
+            });
+        }
+
+        /* =========================
+           MAIN LOOP (SMOOTH REAL-TIME)
+        ========================= */
+        function update() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+
+            const totalDurMs = stages.reduce((acc, s) => acc + (parseFloat(s.dur) || 0), 0) * 1000;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground(ctx, canvas.width, canvas.height);
+
+            if (totalDurMs === 0) return requestAnimationFrame(update);
+
+            const nowMs = getEffectiveNowMs();
+            const elapsedMs = isStopped ? 0 : ((nowMs - startTime - pausedTotalMs) % totalDurMs);
+
+            // compute current stage + smooth y
+            let acc = 0, currentY = 0.5, currentStage = stages[0], stageIdx = 0;
+            let startY = 0.5;
+
+            for (let i = 0; i < stages.length; i++) {
+                const s = stages[i];
+                const d = (parseFloat(s.dur) || 0) * 1000;
+                if (d <= 0) continue;
+
+                if (elapsedMs < acc + d) {
+                    currentStage = s;
+                    stageIdx = i;
+                    const p = (elapsedMs - acc) / d;
+                    const ease = -(Math.cos(Math.PI * p) - 1) / 2;
+
+                    const targetY =
+                        (s.type === 'inhale') ? 0.1 :
+                        (s.type === 'exhale') ? 0.85 :
+                        startY;
+
+                    currentY = startY + (targetY - startY) * ease;
+                    break;
+                }
+
+                startY =
+                    (s.type === 'inhale') ? 0.1 :
+                    (s.type === 'exhale') ? 0.85 :
+                    startY;
+
+                acc += d;
+            }
+
+            // announce phase changes only when running
+            if (!isPaused && !isStopped && stageIdx !== lastPhaseIndex) {
+                speak(currentStage.label);
+                document.getElementById('phaseIndicator').innerText = currentStage.label;
+                document.getElementById('phaseIndicator').style.color = phaseColors[stageIdx];
+                lastPhaseIndex = stageIdx;
+
+                // cycle counting (when stage wraps back to first)
+                if (stageIdx === 0 && fullHistory.length > 10){
+                    totalCycles += 1;
+                    sessionMetrics.breathQuality.push({ cycle: totalCycles, timestamp: Date.now() });
+                }
+
+                if (autoAnalyze.checked && totalCycles > 0 && totalCycles % 3 === 0) updateAnalysis();
+            }
+
+            // sample points only when running
+            if (!isPaused && !isStopped) {
+                const sampleInterval = 1000 / SAMPLE_FPS;
+                if (Date.now() - lastSampleAt >= sampleInterval) {
+                    lastSampleAt = Date.now();
+                    const currentVolume = Math.round((1 - currentY) * 100);
+
+                    fullHistory.push({
+                        t: Date.now(),
+                        yNorm: currentY,
+                        color: phaseColors[stageIdx],
+                        stageIndex: stageIdx,
+                        volume: currentVolume
+                    });
+
+                    if (fullHistory.length > HARD_MAX_POINTS) fullHistory.shift();
+                    if (currentVolume > sessionMetrics.maxLungVolume) sessionMetrics.maxLungVolume = currentVolume;
+                }
+            }
+
+            // visible window: minimum 5 minutes (plus zoom)
+            const visibleCount = Math.max(MIN_VISIBLE_POINTS, Math.floor(400 * zoomScale));
+            const startIndex = Math.max(0, fullHistory.length - visibleCount);
+            const visiblePoints = fullHistory.slice(startIndex);
+
+            const xFn = (i) => {
+                const count = visibleCount;
+                return canvas.width - 100 - (count - i) * zoomScale + panOffset;
+            };
+            const yFn = (i) => visiblePoints[i].yNorm * canvas.height;
+
+            // smooth line
+            drawSmoothColoredLine(ctx, visiblePoints, xFn, yFn, 3.5);
+
+            // dot at "now"
+            const dotX = canvas.width - 100 + panOffset;
+            const dotY = currentY * canvas.height;
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, 9, 0, Math.PI * 2);
+            ctx.fillStyle = phaseColors[stageIdx];
+            ctx.fill();
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // stats
+            const currentVolume = Math.round((1 - currentY) * 100);
+            document.getElementById('volDisplay').innerText = currentVolume + "%";
+            document.getElementById('cycleDisplay').innerText = totalCycles;
+            document.getElementById('scoreDisplay').innerText = calculateScore();
+
+            const duration = getSessionDurationSeconds();
+            const mins = Math.floor(duration / 60);
+            const secs = duration % 60;
+            document.getElementById('durationDisplay').innerText = mins + ':' + (secs < 10 ? '0' : '') + secs;
+
+            requestAnimationFrame(update);
+        }
+
+        /* =========================
+           EXPORTS
+        ========================= */
+        function getSessionDataForExport(){
+            if (!sessionEndTime) sessionEndTime = new Date();
+            return {
+                sessionId,
+                startLocal: sessionStartTime.toLocaleString(),
+                endLocal: sessionEndTime.toLocaleString(),
+                status: document.getElementById('sessionStatus').innerText,
+                score: calculateScore(),
+                cycles: totalCycles,
+                maxVolume: sessionMetrics.maxLungVolume,
+                stages: stages.map(s => ({ id:s.id, label:s.label, type:s.type, dur:Number(s.dur)||0 }))
+            };
+        }
+
+        function renderFullGraphToCanvas(){
+            const points = fullHistory.slice();
+            if (points.length < 2) throw new Error('Not enough data. Start practice first.');
+
+            const exportHeight = 700;
+            const leftPad = 80;
+            const rightPad = 40;
+            const topPad = 40;
+            const bottomPad = 90;
+
+            const pxPerPoint = 2; // wider = more stretched graph
+            const exportWidth = Math.max(1400, leftPad + rightPad + points.length * pxPerPoint);
+
+            const off = document.createElement('canvas');
+            off.width = exportWidth;
+            off.height = exportHeight;
+            const c = off.getContext('2d');
+
+            c.fillStyle = '#fff';
+            c.fillRect(0,0,off.width,off.height);
+            drawBackground(c, off.width, off.height);
+
+            c.fillStyle = '#1a2a6c';
+            c.font = 'bold 18px Arial';
+            c.fillText('Clinical Sadhana Analytics - Full Session Graph (Smooth)', leftPad, 26);
+
+            const plotH = off.height - topPad - bottomPad;
+
+            const xFn = (i) => leftPad + i * pxPerPoint;
+            const yFn = (i) => topPad + (points[i].yNorm * plotH);
+
+            drawSmoothColoredLine(c, points, xFn, yFn, 3.0);
+
+            const meta = getSessionDataForExport();
+            c.fillStyle = 'rgba(0,0,0,0.75)';
+            c.font = '12px Arial';
+            c.fillText(`Session: ${meta.sessionId}`, leftPad, off.height - 60);
+            c.fillText(`Start: ${meta.startLocal}   End: ${meta.endLocal}`, leftPad, off.height - 40);
+            c.fillText(`Score: ${meta.score}/100   Cycles: ${meta.cycles}   Max Volume: ${meta.maxVolume}%`, leftPad, off.height - 20);
+
+            return off;
+        }
+
+        function saveGraphFull(){
+            try{
+                endSessionStamp();
+                const off = renderFullGraphToCanvas();
+                const link = document.createElement('a');
+                link.download = `sadhana_full_graph_smooth_${sessionId}.png`;
+                link.href = off.toDataURL('image/png');
+                link.click();
+            } catch(e){
+                alert('❌ Error saving: ' + e.message);
+            }
+        }
+
+        async function exportPDFReport(){
+            try{
+                endSessionStamp();
+                const meta = getSessionDataForExport();
+                const graphCanvas = renderFullGraphToCanvas();
+
+                const reportDiv = document.createElement('div');
+                reportDiv.style.width = '1200px';
+                reportDiv.style.padding = '20px';
+                reportDiv.style.background = '#fff';
+                reportDiv.innerHTML = `
+                  <div style="font-family: Arial, sans-serif;">
+                    <h2 style="margin:0; color:#1a2a6c;">Clinical Sadhana Analytics – Session Report</h2>
+                    <p style="margin:8px 0 0 0; color:#333;">
+                      <b>Session:</b> ${meta.sessionId}<br/>
+                      <b>Start:</b> ${meta.startLocal}<br/>
+                      <b>End:</b> ${meta.endLocal}<br/>
+                      <b>Status:</b> ${meta.status}<br/>
+                      <b>Score:</b> ${meta.score}/100 &nbsp;&nbsp;
+                      <b>Cycles:</b> ${meta.cycles} &nbsp;&nbsp;
+                      <b>Max Volume:</b> ${meta.maxVolume}%
+                    </p>
+                    <h3 style="margin-top:18px; color:#1a2a6c;">8-Stage Protocol (Captured)</h3>
+                    <pre style="background:#f6f6f6; padding:10px; border-radius:6px;">${escapeHtml(JSON.stringify(meta.stages, null, 2))}</pre>
+                    <h3 style="margin-top:18px; color:#1a2a6c;">Clinical</h3>
+                    <div>${document.getElementById('clinicalComments').innerHTML}</div>
+                    <h3 style="margin-top:18px; color:#1a2a6c;">Traditional</h3>
+                    <div>${document.getElementById('traditionalComments').innerHTML}</div>
+                    <h3 style="margin-top:18px; color:#1a2a6c;">Guidance</h3>
+                    <div>${document.getElementById('guidanceContent').innerHTML}</div>
+                  </div>
+                `;
+                document.body.appendChild(reportDiv);
+                const reportImgCanvas = await html2canvas(reportDiv, { scale: 2, useCORS: true });
+                document.body.removeChild(reportDiv);
+
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'pt', 'a4');
+                const pageW = pdf.internal.pageSize.getWidth();
+                const pageH = pdf.internal.pageSize.getHeight();
+
+                // page 1: full graph
+                const graphUrl = graphCanvas.toDataURL('image/png');
+                const gW = pageW - 40;
+                const gH = (graphCanvas.height / graphCanvas.width) * gW;
+                pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14);
+                pdf.text('Full Session Graph (Smooth)', 20, 28);
+                pdf.addImage(graphUrl, 'PNG', 20, 40, gW, Math.min(gH, pageH - 60));
+
+                // next pages: report
+                pdf.addPage();
+                const rW = pageW - 40;
+                const rH = (reportImgCanvas.height / reportImgCanvas.width) * rW;
+
+                let remaining = rH;
+                let offset = 0;
+                while (remaining > 0){
+                    const drawH = Math.min(remaining, pageH - 40);
+
+                    const slice = document.createElement('canvas');
+                    slice.width = reportImgCanvas.width;
+                    slice.height = Math.floor((drawH / rH) * reportImgCanvas.height);
+                    const sctx = slice.getContext('2d');
+                    sctx.drawImage(
+                      reportImgCanvas,
+                      0, Math.floor((offset / rH) * reportImgCanvas.height),
+                      reportImgCanvas.width, slice.height,
+                      0, 0,
+                      reportImgCanvas.width, slice.height
+                    );
+
+                    pdf.addImage(slice.toDataURL('image/png'), 'PNG', 20, 20, rW, drawH);
+
+                    remaining -= drawH;
+                    offset += drawH;
+                    if (remaining > 0) pdf.addPage();
+                }
+
+                pdf.save(`sadhana_report_${sessionId}.pdf`);
+            } catch(e){
+                alert('❌ PDF export failed: ' + e.message);
+            }
+        }
+
+        function exportSimple(format) {
+            try {
+                endSessionStamp();
+                const data = getSessionDataForExport();
+
+                let content, filename, type;
+                if (format === 'json') {
+                    content = JSON.stringify(data, null, 2);
+                    filename = 'sadhana_' + sessionId + '.json';
+                    type = 'application/json';
+                } else {
+                    content = `
+                      <h1>Sadhana Report</h1>
+                      <p><b>Session:</b> ${escapeHtml(data.sessionId)}</p>
+                      <p><b>Start:</b> ${escapeHtml(data.startLocal)}</p>
+                      <p><b>End:</b> ${escapeHtml(data.endLocal)}</p>
+                      <p><b>Status:</b> ${escapeHtml(data.status)}</p>
+                      <p><b>Score:</b> ${data.score}/100</p>
+                      <p><b>Cycles:</b> ${data.cycles}</p>
+                      <p><b>Max Volume:</b> ${data.maxVolume}%</p>
+                      <pre>${escapeHtml(JSON.stringify(data.stages, null, 2))}</pre>
+                      <h2>Clinical</h2>
+                      ${document.getElementById('clinicalComments').innerHTML}
+                      <h2>Traditional</h2>
+                      ${document.getElementById('traditionalComments').innerHTML}
+                      <h2>Guidance</h2>
+                      ${document.getElementById('guidanceContent').innerHTML}
+                    `;
+                    filename = 'sadhana_' + sessionId + '.html';
+                    type = 'text/html';
+                }
+
+                const blob = new Blob([content], { type });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                alert('❌ Export error: ' + e.message);
+            }
+        }
+
+        function shareToWhatsApp() {
+            const meta = getSessionDataForExport();
+            const text = '*🧘 Sadhana Report*%0A' +
+                '━━━━━━━━━━━━━━━━%0A' +
+                '*Session:* ' + meta.sessionId + '%0A' +
+                '*Score:* ' + meta.score + '/100%0A' +
+                '*Cycles:* ' + meta.cycles + '%0A' +
+                '*Max Volume:* ' + meta.maxVolume + '%25%0A' +
+                '*Status:* ' + encodeURIComponent(meta.status) + '%0A' +
+                '━━━━━━━━━━━━━━━━%0A' +
+                '_Clinical Sadhana Analytics V3 (Smooth)_';
+
+            window.open('https://wa.me/?text=' + text, '_blank');
+        }
+
+        /* =========================
+           START
+        ========================= */
+        initUI();
+        update();
+        console.log('Clinical Sadhana Analytics Pro V3 (Smooth) Ready');
+    </script>
+</body>
+</html>
